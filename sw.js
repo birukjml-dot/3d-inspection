@@ -1,7 +1,7 @@
 // Offline support for the 3D Inspection app.
 // - App files (HTML/JS/CSS/model): network first, fall back to the cached copy when offline or slow.
 // - three.js from the CDN: versioned URLs that never change, so serve from cache first.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const APP_CACHE = `inspection-app-${VERSION}`;
 const CDN_CACHE = `inspection-cdn-${VERSION}`;
 const NETWORK_TIMEOUT_MS = 4000;
