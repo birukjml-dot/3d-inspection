@@ -6,6 +6,8 @@ import { createAnnotationSystem, getMediaLocal, saveMediaLocal } from './annotat
 
 const canvas = document.getElementById('scene');
 const loaderEl = document.getElementById('loader');
+// Safety: hide the loader after 15 seconds no matter what
+setTimeout(() => loaderEl.classList.add('hidden'), 15000);
 const fileInput = document.getElementById('fileInput');
 const fitExtentBtn = document.getElementById('fitExtentBtn');
 const fitSelectionBtn = document.getElementById('fitSelectionBtn');
