@@ -312,51 +312,18 @@ export function createAnnotationSystem({
   });
 
   async function renderPhotos(anno) {
-    let imageModal = null;
-
-function ensureImageModal() {
-  if (imageModal) return;
-  imageModal = document.createElement('div');
-  imageModal.id = 'anno-image-modal';
-  imageModal.innerHTML = `
-    <button class="close">×</button>
-    <img alt="preview" />
-  `;
-  imageModal.querySelector('.close').onclick = () => imageModal.classList.remove('show');
-  imageModal.onclick = (e) => { if (e.target === imageModal) imageModal.classList.remove('show'); };
-  document.body.appendChild(imageModal);
-}
-
-async function renderPhotos(anno) {
-  photosEl.innerHTML = '';
-  for (let idx = 0; idx < anno.photos.length; idx++) {
-    const src = anno.photos[idx];
-    const url = await resolveMediaUrl(src);
-    if (!url) continue;
-
-    const div = document.createElement('div');
-    div.className = 'thumb';
-    div.innerHTML = `<img src="${url}" /><button class="remove">×</button>`;
-
-    // 👉 Click image → open full-size modal
-    div.querySelector('img').addEventListener('click', (e) => {
-      e.stopPropagation();
-      ensureImageModal();
-      imageModal.querySelector('img').src = url;
-      imageModal.classList.add('show');
-    });
-
-    div.querySelector('.remove').addEventListener('click', (e) => {
-      e.stopPropagation();
-      anno.photos.splice(idx, 1);
-      renderPhotos(anno);
-      updatePinBadge(anno);
-      saveToLocal();
-    });
-
-    photosEl.appendChild(div);
-  }
-}
+    photosEl.innerHTML = '';
+    for (let idx = 0; idx < anno.photos.length; idx++) {
+      const src = anno.photos[idx];
+      const url = await resolveMediaUrl(src);
+      if (!url) continue;
+      const div = document.createElement('div'); div.className = 'thumb';
+      div.innerHTML = `<img src="${url}" /><button class="remove">×</button>`;
+      div.querySelector('.remove').addEventListener('click', (e) => {
+        e.stopPropagation(); anno.photos.splice(idx, 1); renderPhotos(anno); updatePinBadge(anno); saveToLocal();
+      });
+      photosEl.appendChild(div);
+    }
   }
 
   photoInput.addEventListener('change', async (e) => {
@@ -428,6 +395,7 @@ async function renderPhotos(anno) {
     getAnnotations: () => annotations,
     openPanel: (id) => openPanel(id),
     closePanel: () => closePanel(),
+    toast: (msg) => showToast(msg),
     getMediaLocal, saveMediaLocal,
     import: (data) => {
       annotations = [];
@@ -441,7 +409,7 @@ async function renderPhotos(anno) {
         };
         annotations.push(newAnno);
         createPinElement(newAnno);
-        updatePinBadge(newAnmo);
+        updatePinBadge(newAnno);
       });
       nextId = annotations.length + 1;
       saveToLocal(); 

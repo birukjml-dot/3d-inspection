@@ -42,17 +42,3 @@
 #anno-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #place-mode-hint { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); background: #ff6b35; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; z-index: 150; display: none; text-align: center; width: 90%; max-width: 300px;}
 #place-mode-hint.active { display: block; }
-#anno-image-modal {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.92);
-  z-index: 9999; display: none; align-items: center; justify-content: center;
-  padding: 20px;
-}
-#anno-image-modal.show { display: flex; }
-#anno-image-modal img {
-  max-width: 100%; max-height: 100%; border-radius: 8px;
-  box-shadow: 0 4px 30px rgba(0,0,0,0.8);
-}
-#anno-image-modal .close {
-  position: absolute; top: 16px; right: 24px;
-  font-size: 36px; color: #fff; cursor: pointer; background: none; border: none;
-}

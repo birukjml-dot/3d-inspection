@@ -15,6 +15,14 @@ const filterSelect = document.getElementById('filterStatus');
 const treeListEl = document.getElementById('tree-list');
 const elementCount = document.getElementById('element-count');
 const exportCsvBtn = document.getElementById('exportCsvBtn');
+const shareBtn = document.getElementById('shareBtn');
+const objectTreeEl = document.getElementById('object-tree');
+const treeToggle = document.getElementById('tree-toggle');
+
+// Phones and tablets: trade a little sharpness for a much smoother frame rate and less battery drain.
+const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+const isSmallScreen = window.matchMedia('(max-width: 768px)').matches;
+const isMobile = isTouchDevice && (isSmallScreen || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 const exportBundleBtn = document.getElementById('exportBundleBtn');
 const importBundleInput = document.getElementById('importBundleInput');
 
@@ -22,22 +30,31 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x202020);
 scene.fog = new THREE.Fog(0x202020, 50, 300);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 5000);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+const camera = new THREE.PerspectiveCamera(45, (canvas.clientWidth || window.innerWidth) / (canvas.clientHeight || window.innerHeight), 0.1, 5000);
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: !isMobile,
+  powerPreference: isMobile ? 'default' : 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
+renderer.shadowMap.enabled = !isMobile;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+// Render only when something changed instead of 60 times a second.
+let needsRender = true;
+const requestRender = () => { needsRender = true; };
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.screenSpacePanning = true;
 controls.zoomToCursor = true;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.addEventListener('change', requestRender);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.0));
 const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
-dirLight.position.set(20, 40, 20); dirLight.castShadow = true; scene.add(dirLight);
+dirLight.position.set(20, 40, 20); dirLight.castShadow = !isMobile; scene.add(dirLight);
 scene.add(new THREE.AmbientLight(0xffffff, 0.4));
 
 const gridHelper = new THREE.GridHelper(500, 100, 0x555555, 0x333333);
@@ -57,12 +74,9 @@ const getModel = () => currentModel;
 const COLOR_SELECTED = 0x0078d4;
 const COLOR_HOVER = 0x00a2ff;
 
-function hideLoader() {
-  loaderEl.classList.add('hidden');
-}
-
 function updateHighlighting() {
   if (!currentModel) return;
+  requestRender();
   currentModel.traverse((child) => {
     if (child.isMesh && child.material && child.userData.originalColor !== undefined) {
       child.material.color.setHex(child.userData.originalColor);
@@ -113,6 +127,7 @@ function clearSelection() {
 
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
+let isTouch = false;
 
 function getIntersectedPart(event) {
   if (!currentModel) return null;
@@ -127,18 +142,25 @@ function getIntersectedPart(event) {
   return null;
 }
 
+let pendingHoverEvent = null;
 renderer.domElement.addEventListener('mousemove', (event) => {
-  if (document.getElementById('place-mode-hint').classList.contains('active') || controls._isDragging) return;
-  const hitPart = getIntersectedPart(event);
-  if (hitPart !== hoveredPart) {
-    hoveredPart = hitPart;
-    renderer.domElement.style.cursor = hoveredPart ? 'pointer' : 'grab';
-    updateHighlighting();
-  }
+  if (isTouch || event.buttons) return; // no hover on touch screens or while dragging
+  const scheduled = pendingHoverEvent !== null;
+  pendingHoverEvent = event;
+  if (scheduled) return;
+  requestAnimationFrame(() => {
+    const e = pendingHoverEvent; pendingHoverEvent = null;
+    if (document.getElementById('place-mode-hint').classList.contains('active')) return;
+    const hitPart = getIntersectedPart(e);
+    if (hitPart !== hoveredPart) {
+      hoveredPart = hitPart;
+      renderer.domElement.style.cursor = hoveredPart ? 'pointer' : 'grab';
+      updateHighlighting();
+    }
+  });
 });
 
 let mouseDownPos = { x: 0, y: 0 };
-let isTouch = false;
 
 renderer.domElement.addEventListener('mousedown', (e) => { 
   isTouch = false;
@@ -185,6 +207,7 @@ function fitCameraToObjects(objects, offset = 1.5) {
   camera.near = distance / 100; camera.far = distance * 100;
   camera.updateProjectionMatrix();
   controls.update();
+  requestRender();
 }
 
 const anno = createAnnotationSystem({
@@ -207,6 +230,7 @@ function buildObjectTree(model) {
   });
   elementCount.textContent = `(${treeParts.length})`;
 
+  const frag = document.createDocumentFragment();
   treeParts.forEach((part) => {
     const div = document.createElement('div');
     div.className = 'tree-item';
@@ -224,8 +248,9 @@ function buildObjectTree(model) {
         toggleSelection(part);
       }
     });
-    treeListEl.appendChild(div);
+    frag.appendChild(div);
   });
+  treeListEl.appendChild(frag);
   window.dispatchEvent(new Event('annotations-updated'));
 }
 
@@ -265,6 +290,7 @@ function applyFilter() {
       }
     });
   }
+  requestRender();
 }
 filterSelect.addEventListener('change', applyFilter);
 
@@ -293,16 +319,80 @@ exportBundleBtn.addEventListener('click', async () => {
   }
 
   const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+  await shareOrDownload(blob, `inspection_bundle_${new Date().toISOString().slice(0, 10)}.json`, 'Inspection bundle');
+});
+
+// On phones, open the share sheet (WhatsApp, Mail, Drive, …); otherwise download the file.
+async function shareOrDownload(blob, filename, title) {
+  if (isMobile && navigator.canShare) {
+    const file = new File([blob], filename, { type: blob.type });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title }); return; }
+      catch (err) { if (err.name === 'AbortError') return; }
+    }
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `inspection_bundle_${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function csvCell(value) {
+  const str = value == null ? '' : String(value);
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+exportCsvBtn.addEventListener('click', async () => {
+  const annos = anno.getAnnotations();
+  if (annos.length === 0) return alert("No annotations to export!");
+  const idOf = (uuid) => treeParts.find(p => p.uuid === uuid)?.userData.simpleId || uuid;
+  const rows = [['SimpleID', 'ObjectName', 'GroupIDs', 'Status', 'Note', 'AnchorX', 'AnchorY', 'AnchorZ', 'PhotoPaths', 'AudioPaths']];
+  for (const a of annos) {
+    const p = a.anchor.toArray ? a.anchor.toArray() : a.anchor;
+    rows.push([
+      idOf(a.partUUID), a.partName, (a.groupUUIDs || []).map(idOf).join(' | '), a.status, a.note,
+      p[0].toFixed(4), p[1].toFixed(4), p[2].toFixed(4),
+      (a.photos || []).join(' | '), (a.audios || []).join(' | '),
+    ]);
+  }
+  const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  await shareOrDownload(new Blob([csv], { type: 'text/csv' }), `inspection_export_${new Date().toISOString().slice(0, 10)}.csv`, 'Inspection export');
+});
+
+// Share a link to the app.
+shareBtn.addEventListener('click', async () => {
+  const url = location.origin + location.pathname;
+  const data = { title: document.title, text: 'Open this 3D inspection', url };
+  if (navigator.share) {
+    try { await navigator.share(data); return; }
+    catch (err) { if (err.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    anno.toast('Link copied');
+  } catch {
+    prompt('Copy this link:', url);
+  }
+});
+
+// Collapsible element list (starts collapsed on small screens to keep the model visible).
+function setTreeCollapsed(collapsed) {
+  objectTreeEl.classList.toggle('collapsed', collapsed);
+  treeToggle.setAttribute('aria-expanded', String(!collapsed));
+}
+setTreeCollapsed(isSmallScreen);
+treeToggle.addEventListener('click', () => setTreeCollapsed(!objectTreeEl.classList.contains('collapsed')));
+treeToggle.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); treeToggle.click(); }
 });
 
 importBundleInput.addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  const bundle = JSON.parse(await file.text());
+  let bundle;
+  try { bundle = JSON.parse(await file.text()); }
+  catch { e.target.value = ''; return alert('This file is not a valid inspection bundle.'); }
 
   for (const [key, dataUrl] of Object.entries(bundle.media || {})) {
     const res = await fetch(dataUrl);
@@ -344,36 +434,32 @@ function loadModel(source, isFile = false) {
       root.updateMatrixWorld(true);
       scene.add(root); 
       currentModel = root; 
+      requestRender();
       fitCameraToObjects([root]);
       buildObjectTree(root);
     } catch (err) {
-      console.error("Rendering error:", err);
-      alert("Could not process model.");
+      console.error("Mobile rendering error:", err);
+      alert("Your phone ran out of memory trying to process this model.");
     } finally {
-      hideLoader(); 
+      loaderEl.classList.add('hidden'); 
     }
   };
   if (isFile) {
     const reader = new FileReader();
     reader.onload = (e) => gltfLoader.parse(e.target.result, '', onLoad, (err) => {
-       console.error(err); alert("Failed to parse file."); hideLoader();
+       console.error(err); alert("Failed to parse file."); loaderEl.classList.add('hidden');
     });
     reader.readAsArrayBuffer(source);
   } else {
-    // Auto-load attempt – fails gracefully
     fetch(source)
-    .then(res => {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.arrayBuffer();
-    })
+    .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.arrayBuffer(); })
     .then(buffer => {
       gltfLoader.parse(buffer, './models/', onLoad, (err) => {
-        console.error(err); hideLoader();
+        console.error(err); alert("Failed to parse model."); loaderEl.classList.add('hidden');
       });
     })
     .catch(err => {
-      console.warn("Auto-load skipped:", err.message);
-      hideLoader();
+      console.error(err); alert("Failed to fetch model. Check URL."); loaderEl.classList.add('hidden');
     });
   }
 }
@@ -384,19 +470,26 @@ fitSelectionBtn.addEventListener('click', () => fitCameraToObjects(currentSelect
 clearBtn.addEventListener('click', clearSelection);
 addBtn.addEventListener('click', () => { if (currentSelection.length > 0) anno.startPlacing(currentSelection[0], currentSelection); });
 
-window.addEventListener('resize', () => { 
-  camera.aspect = window.innerWidth / window.innerHeight; 
-  camera.updateProjectionMatrix(); 
-  renderer.setSize(window.innerWidth, window.innerHeight); 
-});
+// Follow the real canvas size (handles rotation and the phone address bar showing/hiding).
+function resizeToCanvas() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  requestRender();
+}
+if ('ResizeObserver' in window) new ResizeObserver(resizeToCanvas).observe(canvas);
+else window.addEventListener('resize', resizeToCanvas);
 
 function animate() { 
   requestAnimationFrame(animate); 
-  controls.update(); 
+  controls.update(); // fires 'change' (→ requestRender) while moving or easing out
+  if (!needsRender) return;
+  needsRender = false;
   renderer.render(scene, camera); 
   anno.update(camera); 
 }
 animate();
 
-// Try to auto-load but DO NOT block the UI if it fails
 loadModel('./models/model.glb');
