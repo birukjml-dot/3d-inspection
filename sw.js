@@ -7,14 +7,14 @@ const CDN_CACHE = `inspection-cdn-${VERSION}`;
 const NETWORK_TIMEOUT_MS = 4000;
 
 const APP_SHELL = [
-  '/',
-  '/main.js',
-  '/annotations.js',
-  '/annotations.css',
-  '/manifest.webmanifest',
-  '/icons/icon.svg',
-  '/icons/icon-192.png',
-  '/models/model.glb',
+  './',
+  './main.js',
+  './annotations.js',
+  './annotations.css',
+  './manifest.webmanifest',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './models/model.glb',
 ];
 
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
